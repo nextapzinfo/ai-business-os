@@ -114,6 +114,8 @@ const SOURCE_LABELS: Record<string, string> = {
   EVENT: "Event (QR shop)",
   MANUAL: "Manual",
   IMPORTED: "Imported",
+  OWNER_WHATSAPP: "WhatsApp to owner's number",
+  OWNER_CALL: "Phoned the owner's number",
 };
 
 function statusClass(status: string) {

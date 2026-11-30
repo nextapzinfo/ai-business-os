@@ -14,6 +14,7 @@ const navItems: (NavItem & { verticals?: string[] })[] = [
   { href: "/dashboard/clients", label: "Clients" },
   { href: "/dashboard/conversations", label: "Conversations" },
   { href: "/dashboard/notifications", label: "Notifications" },
+  { href: "/dashboard/owner-line", label: "Owner Line" },
   { href: "/dashboard/quick-replies", label: "Quick Replies" },
   { href: "/dashboard/reminders", label: "Reminders" },
   { href: "/dashboard/templates", label: "Templates" },

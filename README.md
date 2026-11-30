@@ -52,3 +52,19 @@ npm run dev                # starts local dev server at http://localhost:3000
 ```
 
 You (the user) won't need to type these commands yourself — Claude will run them once the sandbox is available, or guide you step by step if working from your own machine.
+
+## Owner Line (added 2026-11-30)
+
+Anyone who WhatsApps or phones the owner's own number is saved as a Client
+automatically (source `OWNER_WHATSAPP` / `OWNER_CALL`, tag `Lead`). The AI
+never replies on that number — capture only. Settings: Dashboard → Owner Line.
+
+- **WhatsApp:** connect the owner's number (kept in the WhatsApp Business app)
+  to this Meta app through WhatsApp Coexistence, then paste its Phone number ID
+  on the Owner Line page. Webhooks for that ID are handled first in
+  `app/api/whatsapp/webhook/route.ts` and only call `captureOwnerLineContact`.
+- **Calls:** press "কলের লিংক বানাও" on the page, then in MacroDroid (Android):
+  Trigger Call Incoming / Call Missed → HTTP Request GET to the shown URL
+  (`/api/integrations/owner-line/call?key=…&phone=[call_number]&name=[call_name]`).
+- Never saved: numbers in the exclude list, the AI's own number, the Owner
+  Assistant number. Existing clients keep their source; only a missing name is filled.
