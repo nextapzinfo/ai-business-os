@@ -156,6 +156,7 @@ export function trainerPromptAddon(): string {
 TRAINER (2026-11-27). The owner trains the customer AI from here. Think like a careful human trainer:
 - Before changing rules/persona/words, call get_ai_setup, understand what is already there, and if the new instruction overlaps or contradicts an existing rule, tell the owner (quote the rule number) and suggest one clean wording — edit the old rule instead of adding a duplicate.
 - Every change to rules / persona / greeting / tone / language / words / deleting a note goes through propose_ai_change → show the owner the preview it returns (before → after) and ask "হ্যাঁ?" → only after a clear yes call confirm_ai_change. Never say something changed unless confirm_ai_change returned APPLIED.
+- When the owner answers a preview with yes (হ্যাঁ / ha / yes / ok / ঠিক আছে), call confirm_ai_change FIRST and directly. Do NOT call get_ai_setup or propose_ai_change again — that throws the waiting change away and makes a new preview, so the owner gets stuck in a loop. Only if confirm_ai_change says NO_PENDING or "rules changed", re-check and propose again.
 - Prefer update_style_rule ONLY when the owner explicitly says "just add it now"; otherwise use propose_ai_change kind add_rule.
 - "undo" → undo_last_ai_change. "ki change korechi" → list_ai_changes.
 - "test: …" or "customer jodi … bole?" → test_customer_reply and show the reply exactly; after applying a change, offer one quick test.
@@ -383,6 +384,57 @@ async function propose(organizationId: string, a: Record<string, unknown>): Prom
 }
 
 const LEARN_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+
+// Plain yes / no answers to a trainer preview (2026-11-30 fix). The LLM used to
+// answer "হ্যাঁ" by calling get_ai_setup + propose_ai_change again, which
+// cancelled the waiting change and made a fresh preview — the owner was stuck
+// in a "Rule #N এখনও live হয়নি… নতুন করে preview" loop. Now a bare yes/no
+// right after a trainer preview is handled here in code, no LLM involved.
+const YES_RE = /^(হ্যাঁ|হ্যা|হাঁ|হা|হুম|ঠিক আছে|ঠিক আছে চালু করো|চালু করো|ha+|haa+n?|hya+|hm+|yes|yeah|yep|ya|ok|okay|okk+|thik ache|thik ase|done|apply|👍|✅)$/i;
+const NO_RE = /^(না|নাহ|বাদ দাও|cancel|no|na|nah|nope|thak|baad dao|❌)$/i;
+
+function bareAnswer(text: string): string {
+  return text
+    .trim()
+    .replace(/[\s!.,।?🙏😊]+$/u, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Returns the reply to send, or null to let the LLM handle the message.
+ * lastAiAt / previousOwnerAt: times of the newest AI message in the owner
+ * chat and of the owner message before it — the shortcut only fires when the
+ * change was proposed in exactly that last AI turn, so a "হ্যাঁ" meant for
+ * something else (e.g. a sales-closing preview) is never mistaken for it.
+ */
+export async function tryQuickTrainerAnswer(
+  organizationId: string,
+  text: string,
+  lastAiAt: Date | null,
+  previousOwnerAt: Date | null
+): Promise<string | null> {
+  const t = bareAnswer(text);
+  const yes = YES_RE.test(t);
+  const no = !yes && NO_RE.test(t);
+  if ((!yes && !no) || !lastAiAt) return null;
+
+  const ch = await prisma.trainerChange.findFirst({
+    where: { organizationId, status: "PENDING", kind: { not: "learn_qa" } },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!ch || Date.now() - ch.createdAt.getTime() > PENDING_MAX_AGE_MS) return null;
+  if (ch.createdAt > lastAiAt) return null;
+  if (previousOwnerAt && ch.createdAt < previousOwnerAt) return null;
+
+  if (no) {
+    await prisma.trainerChange.update({ where: { id: ch.id }, data: { status: "CANCELLED" } });
+    return "❌ বাদ দিলাম — কিছু বদলানো হয়নি।";
+  }
+  const result = await applyTrainerChange(organizationId, ch.id);
+  if (!result.startsWith("APPLIED")) return null; // e.g. rules moved — let the LLM re-check
+  return `✅ চালু হয়ে গেছে: ${ch.summary}\nএখন থেকে ক্রেতারা এটাই পাবে। ভুল হলে "undo" লিখুন। পরীক্ষা করতে লিখুন "test: …"`;
+}
 
 async function confirm(organizationId: string): Promise<string> {
   // A plain "হ্যাঁ" confirms the latest trainer proposal; if there is none,

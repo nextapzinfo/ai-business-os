@@ -1,4 +1,4 @@
-import { TRAINER_TOOLS, isTrainerTool, executeTrainerTool, trainerPromptAddon } from "@/lib/trainer-tools";
+import { TRAINER_TOOLS, isTrainerTool, executeTrainerTool, trainerPromptAddon, tryQuickTrainerAnswer } from "@/lib/trainer-tools";
 import { prisma } from "@/lib/prisma";
 import {
   askOwnerAssistant,
@@ -216,6 +216,28 @@ export async function handleOwnerAssistantMessage(params: {
     .map((m) => ({ role: m.sender === "AI" ? "assistant" : "user", content: m.content }));
 
   await prisma.message.create({ data: { conversationId: conversation.id, sender: "CLIENT", content: heard ? `🎤 ${text}` : text } });
+
+  // A bare "হ্যাঁ" / "না" to the trainer preview sent in the last turn is
+  // applied / cancelled right here (see tryQuickTrainerAnswer for why).
+  const lastAi = priorMessages.find((m) => m.sender === "AI");
+  const ownerBeforeLastAi = lastAi ? priorMessages.find((m) => m.sender !== "AI" && m.createdAt <= lastAi.createdAt) : undefined;
+  if (lastAi && priorMessages[0]?.id === lastAi.id) {
+    let quick: string | null = null;
+    try {
+      quick = await tryQuickTrainerAnswer(organizationId, text, lastAi.createdAt, ownerBeforeLastAi?.createdAt ?? null);
+    } catch (err) {
+      console.error("Quick trainer answer failed:", err);
+    }
+    if (quick) {
+      await prisma.message.create({ data: { conversationId: conversation.id, sender: "AI", content: quick } });
+      try {
+        await sendWhatsAppMessage(from, quick);
+      } catch (err) {
+        console.error("Owner Assistant WhatsApp send failed:", err);
+      }
+      return;
+    }
+  }
 
   const { executeTool: teachExecute } = createTeachToolExecutor(organizationId, undefined, "whatsapp_owner_assistant");
   const executeTool: ToolExecutor = async (name, args) => {
