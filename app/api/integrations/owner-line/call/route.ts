@@ -21,7 +21,7 @@ async function handle(p: Payload, req: NextRequest) {
   const bearer = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   const key = (p.key || bearer || "").trim();
   if (key.length < 24) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const org = await prisma.organization.findUnique({ where: { ownerLineCallKey: key }, select: { id: true } });
+  const org = await prisma.organization.findFirst({ where: { ownerLineCallKey: key }, select: { id: true } });
   if (!org) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   if ((p.type ?? "").toLowerCase().startsWith("out")) return NextResponse.json({ ok: true, status: "ignored-outgoing" });

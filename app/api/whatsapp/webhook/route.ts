@@ -177,7 +177,7 @@ async function handleIncoming(body: any): Promise<NextResponse> {
     // Coexistence) are capture-only — save every sender as a Client, never
     // reply, never log a Conversation. Checked first so nothing below runs.
     if (phoneNumberId) {
-      const ownerLineOrg = await prisma.organization.findUnique({
+      const ownerLineOrg = await prisma.organization.findFirst({
         where: { ownerLinePhoneNumberId: phoneNumberId },
         select: { id: true },
       });

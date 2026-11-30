@@ -35,10 +35,13 @@ model Organization {
   // never replies on the owner's personal chats. Calls arrive separately
   // from a phone automation app (MacroDroid) hitting
   // /api/integrations/owner-line/call?key=<ownerLineCallKey>.
-  ownerLinePhoneNumberId   String?  @unique
+  // No @unique on these two on purpose: adding a unique constraint makes
+  // `prisma db push` (run in every Vercel build) stop with a data-loss
+  // warning. Code looks them up with findFirst instead.
+  ownerLinePhoneNumberId   String?
   ownerLineCaptureWhatsApp Boolean  @default(true)
   ownerLineCaptureCalls    Boolean  @default(true)
-  ownerLineCallKey         String?  @unique
+  ownerLineCallKey         String?
   ownerLineExcludePhones   String[] @default([]) // "91XXXXXXXXXX" — family, staff, suppliers: never saved
   vertical              String   @default("RETAIL") // RETAIL, CA, HEALTH, EDUCATION, REAL_ESTATE — drives which dashboard tabs/features show
   createdAt              DateTime @default(now())
