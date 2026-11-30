@@ -21,6 +21,7 @@ import {
   Radio,
   Gauge,
   Zap,
+  PhoneIncoming,
   type LucideIcon,
 } from "lucide-react";
 
@@ -41,6 +42,7 @@ const ICONS: Record<string, LucideIcon> = {
   "/dashboard/usage": Gauge,
   "/dashboard/business": TrendingUp,
   "/dashboard/notifications": BellRing,
+  "/dashboard/owner-line": PhoneIncoming,
   "/dashboard/analytics": BarChart3,
   "/dashboard/training": GraduationCap,
   "/dashboard/billing": Receipt,

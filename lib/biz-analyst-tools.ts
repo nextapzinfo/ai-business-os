@@ -115,7 +115,7 @@ export const BIZ_TOOLS: ToolDefinition[] = [
         properties: {
           auto_tag: { type: "string", enum: ["VIP", "Regular", "New", "Inactive", "Lead"] },
           tag_contains: { type: "string", description: "Any tag containing this text, e.g. 'Event: Trade Fair', 'Bulk', 'Birthday'." },
-          source: { type: "string", description: "e.g. WEBSITE, WHATSAPP_DIRECT, EVENT, FACEBOOK_AD" },
+          source: { type: "string", description: "e.g. WEBSITE, WHATSAPP_DIRECT, EVENT, FACEBOOK_AD, OWNER_WHATSAPP, OWNER_CALL" },
           pin_code_starts: { type: "string", description: "e.g. '7001' for nearby PINs" },
           inactive_days_min: { type: "integer", description: "Bought before, but no order for at least this many days." },
           ordered_within_days: { type: "integer" },

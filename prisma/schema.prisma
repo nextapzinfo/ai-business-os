@@ -21,7 +21,26 @@ model Organization {
   name                   String
   slug                   String   @unique
   whatsappPhoneNumberId  String?  @unique
-  vertical               String   @default("RETAIL") // RETAIL, CA, HEALTH, EDUCATION, REAL_ESTATE — drives which dashboard tabs/features show
+  // The AI number's own display number (e.g. "917980081018"), remembered
+  // from webhook metadata — so the Owner Line below never saves the AI's
+  // own alerts to the owner as a "customer".
+  whatsappDisplayPhone   String?
+
+  // Owner Line (2026-11-30, owner's request: "je 8017011018 ei no e message
+  // korbe setao amar client base ADD hobe ar je phone korbe setao add hobe").
+  // The owner's own number, connected to the Cloud API through WhatsApp
+  // Coexistence (stays usable in the WhatsApp Business app). Webhooks for
+  // this phone_number_id are CAPTURE-ONLY: the sender is saved as a Client
+  // (source OWNER_WHATSAPP, tag "Lead") and NOTHING is ever sent — the AI
+  // never replies on the owner's personal chats. Calls arrive separately
+  // from a phone automation app (MacroDroid) hitting
+  // /api/integrations/owner-line/call?key=<ownerLineCallKey>.
+  ownerLinePhoneNumberId   String?  @unique
+  ownerLineCaptureWhatsApp Boolean  @default(true)
+  ownerLineCaptureCalls    Boolean  @default(true)
+  ownerLineCallKey         String?  @unique
+  ownerLineExcludePhones   String[] @default([]) // "91XXXXXXXXXX" — family, staff, suppliers: never saved
+  vertical              String   @default("RETAIL") // RETAIL, CA, HEALTH, EDUCATION, REAL_ESTATE — drives which dashboard tabs/features show
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
 

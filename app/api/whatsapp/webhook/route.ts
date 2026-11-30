@@ -70,6 +70,7 @@ import { handleLearnNoticeReply } from "@/lib/reply-learning";
 import { transcribeWhatsAppAudio } from "@/lib/transcribe";
 import { logProductMentions } from "@/lib/product-mentions";
 import { put } from "@vercel/blob";
+import { captureOwnerLineContact } from "@/lib/owner-line";
 
 // Turns Meta's structured location payload ({latitude, longitude, name?, address?})
 // into a readable text line — this is what gets logged as the Message and fed to
@@ -172,6 +173,36 @@ async function handleIncoming(body: any): Promise<NextResponse> {
     const phoneNumberId = value?.metadata?.phone_number_id;
     const message = value?.messages?.[0];
 
+    // Owner Line (2026-11-30): webhooks for the owner's own number (WhatsApp
+    // Coexistence) are capture-only — save every sender as a Client, never
+    // reply, never log a Conversation. Checked first so nothing below runs.
+    if (phoneNumberId) {
+      const ownerLineOrg = await prisma.organization.findUnique({
+        where: { ownerLinePhoneNumberId: phoneNumberId },
+        select: { id: true },
+      });
+      if (ownerLineOrg) {
+        const contactNames = new Map<string, string>();
+        for (const c of (value?.contacts ?? []) as { wa_id?: string; profile?: { name?: string } }[]) {
+          if (c.wa_id && c.profile?.name) contactNames.set(c.wa_id, c.profile.name);
+        }
+        for (const m of (value?.messages ?? []) as { from?: string }[]) {
+          if (!m.from) continue;
+          try {
+            await captureOwnerLineContact({
+              organizationId: ownerLineOrg.id,
+              phone: m.from,
+              name: contactNames.get(m.from),
+              via: "WHATSAPP",
+            });
+          } catch (err) {
+            console.error("Owner line capture failed:", err);
+          }
+        }
+        return NextResponse.json({ status: "owner-line" });
+      }
+    }
+
     // Ignore delivery/read status updates and anything else we don't handle.
     // "text" = a normal typed message. "button" = a customer tapped a Quick
     // Reply button on a template we broadcast (e.g. "Order Now") — Meta sends
@@ -244,6 +275,17 @@ async function handleIncoming(body: any): Promise<NextResponse> {
     if (!organization) {
       console.error("No organization matches WhatsApp phone_number_id:", phoneNumberId);
       return NextResponse.json({ status: "no-org" });
+    }
+
+    // Remember the AI number itself (Owner Line uses it to skip the AI's own
+    // alerts to the owner). Cheap: writes only when it changes.
+    const displayPhone = String(value?.metadata?.display_phone_number ?? "").replace(/[^0-9]/g, "");
+    if (displayPhone && displayPhone !== organization.whatsappDisplayPhone) {
+      try {
+        await prisma.organization.update({ where: { id: organization.id }, data: { whatsappDisplayPhone: displayPhone } });
+      } catch (err) {
+        console.error("Saving WhatsApp display number failed:", err);
+      }
     }
 
     const agentProfile = await prisma.agentProfile.findUnique({

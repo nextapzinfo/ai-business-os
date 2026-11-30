@@ -237,6 +237,8 @@ const SOURCE_LABELS: Record<string, { label: string; className: string }> = {
   EVENT: { label: "Event", className: "bg-amber-50 text-amber-800" },
   MANUAL: { label: "Manual", className: "bg-gray-100 text-gray-600" },
   IMPORTED: { label: "Imported", className: "bg-gray-100 text-gray-600" },
+  OWNER_WHATSAPP: { label: "Owner WhatsApp", className: "bg-teal-50 text-teal-700" },
+  OWNER_CALL: { label: "Owner Call", className: "bg-teal-50 text-teal-700" },
 };
 function formatSource(source: string) {
   return SOURCE_LABELS[source] ?? { label: source, className: "bg-gray-100 text-gray-600" };
