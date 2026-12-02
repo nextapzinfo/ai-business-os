@@ -261,6 +261,34 @@ export function matchProduct(item: { text: string; alt?: string }, products: Bms
 }
 
 // ---------------------------------------------------------------- locations
+// 2026-12-02 real case: "3020/- cash dilam for handicraft fair" and then
+// "handicraft fair 26" both failed to pick "Handicraft Fair'26 (Newtown)"
+// (the amount and "cash dilam for" dragged the fuzzy score down, and "fair26"
+// is one word). A location is a match when two of its words appear side by
+// side in what the owner wrote, or one long word that no other open
+// location has.
+const locWords = (s: string) =>
+  normalizeName(s)
+    .replace(/([a-z\u0980-\u09ff])(\d)/g, "$1 $2")
+    .replace(/(\d)([a-z\u0980-\u09ff])/g, "$1 $2")
+    .split(" ")
+    .filter((w) => w && !/^\d+$/.test(w) && !["the", "and", "of", "for", "e", "te", "er"].includes(w));
+const sameWord = (a: string, b: string) => a === b || (a.length >= 5 && b.length >= 5 && wordSim(a, b) >= 0.85);
+export function phraseScore(query: string, locName: string, all: { name: string }[]): number {
+  const q = locWords(query);
+  const l = locWords(locName);
+  if (!q.length || !l.length) return 0;
+  for (let i = 0; i + 1 < l.length; i++) {
+    for (let j = 0; j + 1 < q.length; j++) {
+      if (sameWord(l[i], q[j]) && sameWord(l[i + 1], q[j + 1])) return 0.9;
+    }
+  }
+  const others = all.filter((x) => x.name !== locName).flatMap((x) => locWords(x.name));
+  for (const w of l) {
+    if (w.length >= 6 && q.some((x) => sameWord(w, x)) && !others.some((o) => sameWord(w, o))) return 0.8;
+  }
+  return 0;
+}
 async function findLocation(organizationId: string, text: string | undefined, date: string): Promise<{ loc?: BmsLoc; options: BmsLoc[] }> {
   const res = await bms<{ locations: BmsLoc[] }>(`closing-context?date=${date}`);
   const open = (res.locations || []).filter((l) => l.type !== "warehouse");
@@ -270,7 +298,7 @@ async function findLocation(organizationId: string, text: string | undefined, da
   const viaAlias = hit && open.find((l) => l.id === hit.id);
   if (viaAlias) return { loc: viaAlias, options: open };
   const scored = open
-    .map((l) => ({ l, s: normalizeName(l.name).includes(normalizeName(text)) ? 0.95 : nameScore(text, l.name) }))
+    .map((l) => ({ l, s: normalizeName(l.name).includes(normalizeName(text)) ? 0.95 : Math.max(nameScore(text, l.name), phraseScore(text, l.name, open)) }))
     .sort((a, b) => b.s - a.s);
   if (scored[0] && scored[0].s >= 0.7 && (!scored[1] || scored[0].s - scored[1].s >= 0.07)) return { loc: scored[0].l, options: open };
   return { options: scored.filter((x) => x.s >= 0.3).map((x) => x.l).concat(scored.filter((x) => x.s < 0.3).map((x) => x.l)) };

@@ -155,11 +155,13 @@ export function trainerPromptAddon(): string {
 
 TRAINER (2026-11-27). The owner trains the customer AI from here. Think like a careful human trainer:
 - Before changing rules/persona/words, call get_ai_setup, understand what is already there, and if the new instruction overlaps or contradicts an existing rule, tell the owner (quote the rule number) and suggest one clean wording — edit the old rule instead of adding a duplicate.
-- Every change to rules / persona / greeting / tone / language / words / deleting a note goes through propose_ai_change → show the owner the preview it returns (before → after) and ask "হ্যাঁ?" → only after a clear yes call confirm_ai_change. Never say something changed unless confirm_ai_change returned APPLIED.
+- NO CONFIRMATION (owner's rule, 2026-12-02): when the owner gives an instruction or information for the customer AI, call propose_ai_change — it is APPLIED immediately. Reply in 1-2 short lines saying what changed and that "undo" reverts it. Never ask "হ্যাঁ?" / "apply korbo?" and never show a preview waiting for yes.
+- Ask ONE short question only when you genuinely cannot tell what he wants, or when it clearly contradicts an existing rule (then ask which one to keep). Otherwise just do it.
+- Only treat a message as a trainer instruction when it is clearly about how the customer AI should talk/behave. Closing, cash, sales, stock or event messages are NOT trainer instructions — never bring up rules or old trainer changes while he is doing those.
 - Prefer update_style_rule ONLY when the owner explicitly says "just add it now"; otherwise use propose_ai_change kind add_rule.
 - "undo" → undo_last_ai_change. "ki change korechi" → list_ai_changes.
 - "test: …" or "customer jodi … bole?" → test_customer_reply and show the reply exactly; after applying a change, offer one quick test.
-- LEARNING FROM REPLIES: after the owner answers a customer by hand, the system may send the owner a "📚 শিখে রাখব?" message. If the owner then says "হ্যাঁ" (without replying to anything else), confirm_ai_change saves it as a Trained Q&A. "শেখা বন্ধ/চালু করো" → propose_ai_change kind set_learning.
+- LEARNING FROM REPLIES: after the owner answers a customer by hand, the system may send the owner a "📚 শিখে রাখব?" message. If the owner then says yes in any form (হ্যাঁ / ha / haa / hya / yes / ok) without replying to anything else, confirm_ai_change saves it as a Trained Q&A. "শেখা বন্ধ/চালু করো" → propose_ai_change kind set_learning.
 - Rewrite the owner's words into a clear, general rule the AI can follow, in the same language mix the owner uses, and keep rules short.`;
 }
 
@@ -173,6 +175,9 @@ export async function executeTrainerTool(organizationId: string, name: string, a
       case "propose_ai_change":
         return await propose(organizationId, args);
       case "confirm_ai_change":
+        // Trainer changes apply instantly now; only "📚 শিখে রাখব?"
+        // suggestions can still be waiting.
+        await prisma.trainerChange.updateMany({ where: { organizationId, status: "PENDING", kind: { not: "learn_qa" } }, data: { status: "CANCELLED" } });
         return await confirm(organizationId);
       case "cancel_ai_change":
         await prisma.trainerChange.updateMany({ where: { organizationId, status: "PENDING" }, data: { status: "CANCELLED" } });
@@ -379,7 +384,13 @@ async function propose(organizationId: string, a: Record<string, unknown>): Prom
   // separately by replying to their own message.
   await prisma.trainerChange.updateMany({ where: { organizationId, status: "PENDING", kind: { not: "learn_qa" } }, data: { status: "CANCELLED" } });
   await prisma.trainerChange.create({ data: { organizationId, kind, summary, payload: payload as object } });
-  return `PREVIEW — nothing changed yet. Send the owner this and ask "ঠিক আছে? হ্যাঁ লিখলে চালু হবে":\n\n${preview}`;
+  // Owner (2026-12-02): "no need to confirm — I just give the AI
+  // information". Changes go live straight away; "undo" brings it back.
+  const created = await prisma.trainerChange.findFirst({ where: { organizationId, status: "PENDING", kind }, orderBy: { createdAt: "desc" } });
+  if (!created) return "Could not save the change — try again.";
+  const res = await applyTrainerChange(organizationId, created.id);
+  if (!res.startsWith("APPLIED")) return res;
+  return `APPLIED (live now, no confirmation needed). Tell the owner in 1-2 short lines what changed (use this before → after, shortened), and that "undo" reverts it. Do NOT ask "হ্যাঁ?".\n\n${preview}`;
 }
 
 const LEARN_MAX_AGE_MS = 48 * 60 * 60 * 1000;
