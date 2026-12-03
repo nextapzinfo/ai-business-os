@@ -299,7 +299,8 @@ async function savePanIndia(formData: FormData) {
   const user = await getCurrentUser();
   if (!user) return;
   const value = ((formData.get("panIndiaShipping") as string) || "").trim();
-  await prisma.agentProfile.updateMany({ where: { organizationId: user.organizationId }, data: { panIndiaShipping: value || null } });
+  const charge = ((formData.get("panIndiaCourierCharge") as string) || "").trim();
+  await prisma.agentProfile.updateMany({ where: { organizationId: user.organizationId }, data: { panIndiaShipping: value || null, panIndiaCourierCharge: charge || null } });
   await logAudit({ organizationId: user.organizationId, userId: user.id, action: "PAN_INDIA_SHIPPING_UPDATED", metadata: { value } });
   revalidatePath("/dashboard/delivery-rules");
 }
@@ -308,7 +309,7 @@ export default async function DeliveryRulesPage() {
   const user = await getCurrentUser();
   if (!user) return null;
 
-  const panProfile = await prisma.agentProfile.findUnique({ where: { organizationId: user.organizationId }, select: { panIndiaShipping: true } });
+  const panProfile = await prisma.agentProfile.findUnique({ where: { organizationId: user.organizationId }, select: { panIndiaShipping: true, panIndiaCourierCharge: true } });
   const [zones, campaigns]: [ZoneWithDetails[], CampaignWithZone[]] = await Promise.all([
     prisma.deliveryZone.findMany({
       where: { organizationId: user.organizationId },
@@ -339,6 +340,10 @@ export default async function DeliveryRulesPage() {
         </p>
         <div className="mt-2 flex gap-2">
           <input name="panIndiaShipping" defaultValue={panProfile?.panIndiaShipping ?? ""} className="flex-1 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm" placeholder="Ghee, Honey, Patali Gur, Nalen Gur" />
+        </div>
+        <label className="mt-2 block text-xs text-emerald-800">Courier charge (AI এটা range হিসেবে বলবে, ঠিক টাকা PIN দেখে staff জানাবে)</label>
+        <div className="mt-1 flex gap-2">
+          <input name="panIndiaCourierCharge" defaultValue={panProfile?.panIndiaCourierCharge ?? ""} className="flex-1 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm" placeholder="₹100–200, depends on the PIN code" />
           <button className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">Save</button>
         </div>
       </form>
