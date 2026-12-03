@@ -364,6 +364,26 @@ export function validateAddress(address: {
   return { valid: missing.length === 0, missing };
 }
 
+
+// Owner (2026-12-02, real chat: PIN 700154 / Boral got "our team will check"
+// and a handoff): "AI already has our delivery zones — answer the customer
+// right then, why hand off? Our ghee, honey, Patali and Nalen gur deliver all
+// over India." Supersedes the 2026-08-22 handoff rule for out-of-zone PINs.
+async function outOfZoneInstruction(organizationId: string, pincode: string, forOrder: boolean): Promise<string> {
+  const profile = await prisma.agentProfile.findUnique({ where: { organizationId }, select: { panIndiaShipping: true } });
+  const panIndia = (profile?.panIndiaShipping ?? "").trim();
+  const areas = await resolvePincodeAreaNames(pincode).catch(() => [] as string[]);
+  const area = areas[0] ? ` (${areas[0]})` : "";
+  const base = `PIN ${pincode}${area} is OUTSIDE our home-delivery zones — this is a firm answer from our delivery settings, not something to check. Answer the customer yourself RIGHT NOW: do NOT say "our team will check", do NOT call request_human_handoff for this, and do NOT quote any delivery fee, minimum order or COD for this PIN. Say kindly and plainly that home delivery of our fresh items (sweets, doi etc.) is not available in their area yet${area ? " — name the area" : ""}, and if they can come, they can pick up from our shop / event stalls.`;
+  const pan = panIndia
+    ? ` Then tell them warmly that these are shipped ALL OVER INDIA by courier, so they CAN order them: ${panIndia}. Mention their prices from the product catalogue if you have them. If they want to order only these items, take the order normally (name, full address, phone); for the courier charge say our team will confirm the exact courier charge with them — only at that point call request_human_handoff so staff can confirm the charge.`
+    : "";
+  const order = forOrder
+    ? ` This order can NOT be delivered as it is${panIndia ? ` unless every item in it is one of: ${panIndia}` : ""}. Explain which items can't come to this PIN.`
+    : "";
+  return base + pan + order;
+}
+
 export interface OrderStateInput {
   organizationId: string;
   orderAmount: number;
@@ -419,7 +439,7 @@ export async function validateOrderState(input: OrderStateInput): Promise<OrderV
     return {
       valid: false,
       blockers: [
-        `PIN ${input.pincode} is not yet in our confirmed delivery zones. Do NOT quote a delivery fee or confirm this order — tell the customer our team will check whether their area is serviceable and confirm, and call request_human_handoff so staff can follow up.`,
+        await outOfZoneInstruction(input.organizationId, input.pincode as string, true),
       ],
     };
   }
@@ -538,7 +558,7 @@ export async function buildBusinessRulesNote(
   // soon as the PIN is known, not only once the customer tries to place an
   // order (see the matching check in validateOrderState above).
   if (!quote.zoneMatched) {
-    return `${addressMismatchNote}PIN ${pincode} is NOT yet in our confirmed delivery zones. Do NOT state a delivery fee, minimum order, or COD availability for this PIN, and do NOT confirm any order to this address. Tell the customer our team will check whether their area is serviceable and confirm — and call request_human_handoff so staff can follow up on this specific PIN.`;
+    return `${addressMismatchNote}${await outOfZoneInstruction(organizationId, pincode, false)}`;
   }
 
   // Local zone lookup is now ONLY used to scope a Campaign to a specific

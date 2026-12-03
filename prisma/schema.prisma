@@ -175,6 +175,7 @@ model AgentProfile {
   // customer) and pushed to phones that turned on notifications.
   ownerNotifyMode       String  @default("IMPORTANT") // ALL | IMPORTANT | OFF
   ownerNotifyTemplateId String? // approved template used when the 24-hour window to the owner is closed ({{1}} name, {{2}} message)
+  panIndiaShipping      String? @default("Ghee, Honey, Patali Gur, Nalen Gur") // 2026-12-02: products we courier all over India — offered when a PIN is outside the home-delivery zones
   learnFromReplies      Boolean @default(true) // 2026-11-27: after the owner/staff answers a customer by hand, offer (on the owner's WhatsApp) to remember it as a Trained Q&A
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt

@@ -294,10 +294,21 @@ type CampaignWithZone = {
   deliveryZone: { name: string } | null;
 };
 
+async function savePanIndia(formData: FormData) {
+  "use server";
+  const user = await getCurrentUser();
+  if (!user) return;
+  const value = ((formData.get("panIndiaShipping") as string) || "").trim();
+  await prisma.agentProfile.updateMany({ where: { organizationId: user.organizationId }, data: { panIndiaShipping: value || null } });
+  await logAudit({ organizationId: user.organizationId, userId: user.id, action: "PAN_INDIA_SHIPPING_UPDATED", metadata: { value } });
+  revalidatePath("/dashboard/delivery-rules");
+}
+
 export default async function DeliveryRulesPage() {
   const user = await getCurrentUser();
   if (!user) return null;
 
+  const panProfile = await prisma.agentProfile.findUnique({ where: { organizationId: user.organizationId }, select: { panIndiaShipping: true } });
   const [zones, campaigns]: [ZoneWithDetails[], CampaignWithZone[]] = await Promise.all([
     prisma.deliveryZone.findMany({
       where: { organizationId: user.organizationId },
@@ -319,6 +330,18 @@ export default async function DeliveryRulesPage() {
         availability read live from banglardoi.com — it can never invent a number. See the notice below before
         editing zones.
       </p>
+
+      {/* ------------------ All-India courier products (2026-12-02) ------------------ */}
+      <form action={savePanIndia} className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+        <p className="text-sm font-semibold text-emerald-900">🚚 সারা ভারতে courier হয় এমন product</p>
+        <p className="mt-1 text-xs text-emerald-800">
+          ক্রেতার PIN delivery zone-এর বাইরে হলে AI সঙ্গে সঙ্গে জানাবে যে fresh মিষ্টি/দই ওখানে যায় না — আর এই product-গুলো সারা ভারতে পাঠানো যায়। কমা দিয়ে লিখুন। ফাঁকা রাখলে বলবে না।
+        </p>
+        <div className="mt-2 flex gap-2">
+          <input name="panIndiaShipping" defaultValue={panProfile?.panIndiaShipping ?? ""} className="flex-1 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm" placeholder="Ghee, Honey, Patali Gur, Nalen Gur" />
+          <button className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">Save</button>
+        </div>
+      </form>
 
       {/* -------------------------- Delivery Zones -------------------------- */}
       <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
